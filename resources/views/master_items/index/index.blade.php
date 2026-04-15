@@ -9,6 +9,19 @@
             </div>
             <div class="card">
                 <div class="card-header">Daftar Master Items</div>
+                <div class="d-flex gap-2">
+                    <!-- ✅ Tombol Export CSV -->
+                    <a href="{{ route('master-items.export', [
+                            'kode' => request('kode'),
+                            'nama' => request('nama'),
+                            'hargamin' => request('hargamin'),
+                            'hargamax' => request('hargamax'),
+                        ]) }}"
+                    class="btn btn-success btn-sm"
+                    title="Download sebagai CSV (Excel)">
+                        <i class="bi bi-file-earmark-spreadsheet me-1"></i>Export Excel (.csv)
+                    </a>
+                </div>
 
                 <div class="card-body">
                     @include('master_items.index.filter')

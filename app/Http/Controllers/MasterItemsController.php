@@ -3,7 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\MasterItem;
+use App\Models\Kategori;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Response;
 
 class MasterItemsController extends Controller
 {
@@ -19,16 +22,30 @@ class MasterItemsController extends Controller
         $hargamin = $request->hargamin;
         $hargamax = $request->hargamax;
 
-        $data_search = MasterItem::query();
+        $query = MasterItem::with('categories'); // Eager load relasi
 
-        if (!empty($kode)) $data_search = $data_search->where('kode', $kode);
-        if (!empty($nama)) $data_search = $data_search->where('nama', 'LIKE', '%' . $nama . '%');
-        if (!empty($hargamin)) $data_search = $data_search->where('harga_beli', '>=', $hargamin)->where('harga_beli', '<=', $hargamax);
+        if (!empty($kode)) {
+            $query->where('kode', $kode);
+        }
+        if (!empty($nama)) {
+            $query->where('nama', 'LIKE', '%' . $nama . '%');
+        }
+        if (!empty($hargamin) && !empty($hargamax)) {
+            $query->where('harga_beli', '>=', $hargamin)
+                ->where('harga_beli', '<=', $hargamax);
+        }
 
-        $data_search = $data_search->select('kode', 'nama', 'jenis', 'harga_beli', 'laba', 'supplier')->orderBy('id')->get();
+        // Ambil data & format kategori jadi string comma-separated
+        $data_search = $query
+            ->select('id', 'kode', 'nama', 'jenis', 'harga_beli', 'laba', 'supplier', 'foto')
+            ->orderBy('id')
+            ->get()
+            ->map(function ($item) {
+                $item->kategori = $item->categories->pluck('nama')->implode(', ');
+                return $item;
+            });
 
-
-        return json_encode([
+        return response()->json([
             'status' => 200,
             'data' => $data_search
         ]);
@@ -39,16 +56,21 @@ class MasterItemsController extends Controller
         if ($method == 'new') {
             $item = [];
         } else {
-            $item = MasterItem::find($id);
+            $item = MasterItem::with('categories')->find($id);
         }
-        $data['item'] = $item;
-        $data['method'] = $method;
-        return view('master_items.form.index', $data);
+
+        $kategoris = Kategori::all();
+
+        return view('master_items.form.index', [
+            'item' => $item,
+            'method' => $method,
+            'kategoris' => $kategoris
+        ]);
     }
 
     public function singleView($kode)
     {
-        $data['data'] = MasterItem::where('kode', $kode)->first();
+        $data['data'] = MasterItem::with('categories')->where('kode', $kode)->first();
         return view('master_items.single.index', $data);
     }
 
@@ -71,15 +93,114 @@ class MasterItemsController extends Controller
         $data_item->kode = $kode;
         $data_item->supplier = $request->supplier;
         $data_item->jenis = $request->jenis;
+
+        // Handle foto upload
+        if ($request->hasFile('foto')) {
+            // Delete old foto if exists
+            if ($data_item->foto) {
+                Storage::disk('public')->delete($data_item->foto);
+            }
+            $fotoPath = $request->file('foto')->store('master_items', 'public');
+            $data_item->foto = $fotoPath;
+        }
+
         $data_item->save();
+
+        // Sync categories
+        if ($request->has('categories')) {
+            $data_item->categories()->sync($request->categories);
+        } else {
+            $data_item->categories()->detach();
+        }
 
         return redirect('master-items');
     }
 
     public function delete($id)
     {
-        MasterItem::find($id)->delete();
+        $item = MasterItem::find($id);
+        if ($item->foto) {
+            Storage::disk('public')->delete($item->foto);
+        }
+        $item->categories()->detach();
+        $item->delete();
         return redirect('master-items');
+    }
+
+    public function export(Request $request)
+    {
+        // Ambil filter dari request
+        $filters = [
+            'kode' => $request->query('kode'),
+            'nama' => $request->query('nama'),
+            'hargamin' => $request->query('hargamin'),
+            'hargamax' => $request->query('hargamax'),
+        ];
+
+        // Query data dengan filter
+        $items = MasterItem::with('categories')
+            ->when(!empty($filters['kode']), fn($q, $v) => $q->where('kode', $v))
+            ->when(!empty($filters['nama']), fn($q, $v) => $q->where('nama', 'LIKE', '%' . $v . '%'))
+            ->when(!empty($filters['hargamin']) && !empty($filters['hargamax']), function($q) use ($filters) {
+                $q->where('harga_beli', '>=', $filters['hargamin'])
+                  ->where('harga_beli', '<=', $filters['hargamax']);
+            })
+            ->orderBy('id')
+            ->get();
+
+        // Nama file
+        $filename = 'master-items-' . date('Y-m-d-His') . '.csv';
+
+        // Header CSV
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+            'Cache-Control' => 'no-cache, no-store, must-revalidate',
+            'Pragma' => 'no-cache',
+            'Expires' => '0',
+        ];
+
+        // Callback untuk generate CSV
+        $callback = function() use ($items) {
+            $file = fopen('php://output', 'w');
+
+            // ✅ BOM untuk encoding UTF-8 agar karakter Indonesia tidak rusak di Excel
+            fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
+
+            // Header kolom
+            fputcsv($file, [
+                'No',
+                'Nama Kategori',
+                'Nama Items',
+                'Nama Supplier',
+                'Harga',
+                'Laba',
+                'Harga Jual',
+            ], ';'); // Gunakan separator ; agar kompatibel dengan Excel region Indonesia
+
+            // Data rows
+            foreach ($items as $index => $item) {
+                // Format kategori: ambil nama, join dengan koma
+                $kategori_nama = $item->categories->pluck('nama')->implode(', ') ?: '-';
+
+                // Hitung harga jual
+                $harga_jual = round($item->harga_beli + ($item->harga_beli * $item->laba / 100));
+
+                fputcsv($file, [
+                    $index + 1,                      // No (urutan)
+                    $kategori_nama,                  // Nama Kategori
+                    $item->nama,                     // Nama Items
+                    $item->supplier ?? '-',          // Nama Supplier
+                    $item->harga_beli,               // Harga Beli
+                    $item->laba . '%',               // Laba (%)
+                    $harga_jual,                     // Harga Jual
+                ], ';');
+            }
+
+            fclose($file);
+        };
+
+        return Response::stream($callback, 200, $headers);
     }
 
     public function updateRandomData()

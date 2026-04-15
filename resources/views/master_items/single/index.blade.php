@@ -11,6 +11,11 @@
                 <div class="card-header">Master Item</div>
 
                 <div class="card-body">
+                    @if($data->foto)
+                        <div class="mb-3 text-center">
+                            <img src="{{ asset('storage/' . $data->foto) }}" alt="Foto {{ $data->nama }}" class="img-thumbnail" style="max-width: 300px;">
+                        </div>
+                    @endif
                     <table>
                         <tr>
                             <th>Nama</th>
@@ -41,6 +46,19 @@
                             <th>Jenis</th>
                             <td>:</td>
                             <td>{{$data->jenis}}</td>
+                        </tr>
+                        <tr>
+                            <th>Kategori</th>
+                            <td>:</td>
+                            <td>
+                                @if($data->categories->count() > 0)
+                                    @foreach($data->categories as $category)
+                                        <span class="badge bg-primary me-1">{{ $category->nama }}</span>
+                                    @endforeach
+                                @else
+                                    -
+                                @endif
+                            </td>
                         </tr>
                     </table>
                     <a class="btn btn-info" href="{{url('master-items/form/edit')}}/{{$data->id}}">Edit</a>

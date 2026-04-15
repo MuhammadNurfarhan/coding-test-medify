@@ -1,6 +1,8 @@
 <?php
 
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\MasterItemsController;
+use App\Http\Controllers\KategoriController;
 
 /*
 |--------------------------------------------------------------------------
@@ -31,3 +33,15 @@ Route::get('/master-items/delete/{id}', [App\Http\Controllers\MasterItemsControl
 
 
 Route::get('/master-items/update-random-data', [App\Http\Controllers\MasterItemsController::class, 'updateRandomData']);
+
+// Kategori Routes
+Route::get('/kategoris', [App\Http\Controllers\KategoriController::class, 'index']);
+Route::get('/kategoris/search', [App\Http\Controllers\KategoriController::class, 'search']);
+Route::get('/kategoris/form/{method}/{id?}', [App\Http\Controllers\KategoriController::class, 'formView']);
+Route::post('/kategoris/form/{method}/{id?}', [App\Http\Controllers\KategoriController::class, 'formSubmit']);
+Route::get('/kategoris/view/{id}', [App\Http\Controllers\KategoriController::class, 'singleView']);
+Route::get('/kategoris/delete/{id}', [App\Http\Controllers\KategoriController::class, 'delete']);
+
+Route::get('/export', [MasterItemsController::class, 'export'])->name('master-items.export');
+
+Route::get('/print/{id}', [KategoriController::class, 'printPdf'])->name('kategoris.print');

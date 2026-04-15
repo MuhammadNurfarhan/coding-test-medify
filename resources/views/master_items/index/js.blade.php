@@ -21,7 +21,7 @@
     })
 
     function getData(){
-        
+
         $('#loading-filter').show();
         var dataTableObj = $('#table').DataTable();
         var filter_kode = $('#filter-kode').val()
@@ -37,26 +37,46 @@
             retryLimit: 3,
             data: 'kode=' + filter_kode + '&nama=' + filter_nama + '&hargamin=' + filter_harga_min + '&hargamax=' + filter_harga_max,
             success: function(results) {
-                var data = results.data
+                var data = results.data;
+                var dataTableObj = $('#table').DataTable();
+                dataTableObj.clear().draw();
 
                 $.each(data, function(index, item) {
-                    array_temp = [];
-                    var harga_jual = item.harga_beli + item.harga_beli * item.laba / 100;
-                    harga_jual = Math.round(harga_jual)
-                    var kode = item.kode;
+                    var array_temp = [];
 
-                    var html = `<a href="{{url('master-items/view/')}}/` + kode + `" class="btn btn-primary">View</a>`
+                    // 1. Foto
+                    var foto_html = item.foto
+                        ? `<img src="{{ url('storage') }}/${item.foto}" class="img-thumbnail" style="max-width:60px;height:60px;object-fit:cover;">`
+                        : `<span class="text-muted">-</span>`;
+                    array_temp.push(foto_html);
 
-                    $.each(item, function(obj_name, obj_value) {
-                        if (obj_name == 'laba') return false;
-                        array_temp.push(obj_value)
-                    })
-                    array_temp.push(harga_jual)
-                    array_temp.push(item.supplier)
-                    array_temp.push(html)
+                    // 2. Kode
+                    array_temp.push(item.kode ?? '-');
+
+                    // 3. Nama
+                    array_temp.push(item.nama ?? '-');
+
+                    // 4. KATEGORI (Posisi ke-4, HARUS SAMA DENGAN <th> DI HTML)
+                    array_temp.push(item.kategori ?? '-');
+
+                    array_temp.push(item.jenis ?? '-');
+
+                    // 5. Harga Beli
+                    array_temp.push(item.harga_beli ? 'Rp ' + Number(item.harga_beli).toLocaleString('id-ID') : '-');
 
 
-                    dataTableObj.row.add(array_temp).draw(true);
+
+                    // 7. Harga Jual (Kalkulasi)
+                    var harga_jual = Math.round(item.harga_beli + (item.harga_beli * item.laba / 100));
+                    array_temp.push('Rp ' + harga_jual.toLocaleString('id-ID'));
+
+                    // 8. Supplier
+                    array_temp.push(item.supplier ?? '-');
+
+                    // 9. Tombol Action
+                    array_temp.push(`<a href="{{ url('master-items/view') }}/${item.kode}" class="btn btn-primary btn-sm">View</a>`);
+
+                    dataTableObj.row.add(array_temp).draw(false);
                 });
                 $('#loading-filter').hide();
             },

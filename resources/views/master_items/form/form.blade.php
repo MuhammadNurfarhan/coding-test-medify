@@ -1,4 +1,4 @@
-<form method="POST">
+<form method="POST" enctype="multipart/form-data">
     @csrf
     @if($method == 'edit')
     <div class="form-group">
@@ -46,6 +46,32 @@
             <optio @if($selected == 'Umum') selected @endif>Umum</option>
             <optio @if($selected == 'ATK') selected @endif>ATK</option>
         </select>
+    </div>
+
+    <div class="form-group">
+        <label>Kategori</label>
+        <select class="form-control" name="categories[]" multiple>
+            @foreach($kategoris as $kategori)
+                <option value="{{ $kategori->id }}" 
+                    @if(isset($item->categories) && $item->categories->contains($kategori->id)) 
+                        selected 
+                    @endif>
+                    {{ $kategori->nama }} ({{ $kategori->kode }})
+                </option>
+            @endforeach
+        </select>
+        <small class="text-muted">Tahan Ctrl/Cmd untuk memilih lebih dari satu kategori.</small>
+    </div>
+
+    <div class="form-group">
+        <label>Foto</label>
+        @if(isset($item->foto) && $item->foto)
+            <div class="mb-2">
+                <img src="{{ asset('storage/' . $item->foto) }}" alt="Foto {{ $item->nama }}" class="img-thumbnail" style="max-width: 200px;">
+            </div>
+        @endif
+        <input type="file" class="form-control" name="foto" accept="image/*">
+        <small class="text-muted">Format yang didukung: JPG, PNG, GIF. Maksimal 2MB.</small>
     </div>
 
     <button class="btn btn-primary mt-3">Submit</button>
